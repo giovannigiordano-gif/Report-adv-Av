@@ -1,0 +1,28 @@
+/* GENERATO da scripts/gen-tokens.ts a partire da src/design/tokens.ts — NON modificare a mano */
+:root {
+  --av-navy: #013570;
+  --av-navy-deep: #012250;
+  --av-royal: #1D39BB;
+  --av-sky: #66AEFA;
+  --av-blue: #2FA2F8;
+  --av-gold: #EEC12B;
+  --av-cream: #EFECE7;
+  --av-cream-soft: #F7F5F1;
+  --av-ink: #0D0D0D;
+  --av-white: #FFFFFF;
+  --av-slate: #4A5871;
+  --av-mist: #8793A8;
+  --av-line: #DDD8CF;
+  --av-line-soft: #E9E5DD;
+  --av-positive: #16874F;
+  --av-positive-soft: #DDF3E6;
+  --av-negative: #C93B3B;
+  --av-negative-soft: #FBE3E1;
+  --av-neutral-soft: #E8EAEE;
+  --av-warning: #B7791F;
+  --av-warning-soft: #FBEFD0;
+  --av-radius-sm: 6px;
+  --av-radius-md: 10px;
+  --av-radius-lg: 16px;
+  --av-radius-xl: 24px;
+}

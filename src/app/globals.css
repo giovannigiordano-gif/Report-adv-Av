@@ -1,0 +1,45 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@font-face {
+  font-family: "Nudge";
+  src: url("/brand/Nudge.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+@theme inline {
+  --color-navy: var(--av-navy);
+  --color-navy-deep: var(--av-navy-deep);
+  --color-royal: var(--av-royal);
+  --color-sky: var(--av-sky);
+  --color-azure: var(--av-blue);
+  --color-gold: var(--av-gold);
+  --color-cream: var(--av-cream);
+  --color-cream-soft: var(--av-cream-soft);
+  --color-ink: var(--av-ink);
+  --color-slate: var(--av-slate);
+  --color-mist: var(--av-mist);
+  --color-line: var(--av-line);
+  --color-line-soft: var(--av-line-soft);
+  --color-positive: var(--av-positive);
+  --color-positive-soft: var(--av-positive-soft);
+  --color-negative: var(--av-negative);
+  --color-negative-soft: var(--av-negative-soft);
+  --color-neutral-soft: var(--av-neutral-soft);
+  --color-warning: var(--av-warning);
+  --color-warning-soft: var(--av-warning-soft);
+  --font-display: "Nudge", "Inter Variable", system-ui, sans-serif;
+  --font-sans: "Inter Variable", Helvetica, Arial, sans-serif;
+  --radius-md: var(--av-radius-md);
+  --radius-lg: var(--av-radius-lg);
+  --radius-xl: var(--av-radius-xl);
+}
+
+html { background: var(--av-cream); }
+body { font-family: var(--font-sans); color: var(--av-ink); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, .font-display { font-family: var(--font-display); letter-spacing: 0.02em; }
+.tabular { font-variant-numeric: tabular-nums; }
+.eyebrow { font-size: 0.65rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--av-mist); }
+::selection { background: var(--av-gold); color: var(--av-navy); }
+*:focus-visible { outline: 2px solid var(--av-royal); outline-offset: 2px; }
