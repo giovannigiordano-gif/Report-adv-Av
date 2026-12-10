@@ -22,3 +22,18 @@ describe("analisi AI: verifica numeri", () => {
     expect(s[1]!.items[0]!.kind).toBe("number");
   });
 });
+
+describe("analisi discorsiva (versione automatica)", () => {
+  it.each(["giolia", "cafe"])("usa solo numeri presenti nei dati (%s)", async (profile) => {
+    const { computePerformance } = await import("@/lib/performance");
+    const { buildAnalysisInput, discorsivaTemplate, findUnsupportedNumbers, DISCORSIVA_SYSTEM_PROMPT } = await import("@/lib/analysis");
+    const client = { id: "00000000-0000-0000-0000-000000000001", name: "Cliente", demoProfile: profile, adAccountId: "demo_x", igUserId: "demo_ig", igUsername: "demo", logoData: null, coach: null } as never;
+    const data = await computePerformance(client, { since: "2026-11-30", until: "2026-12-06" }, { today: "2026-12-07", now: new Date("2026-12-07T08:00:00Z") });
+    const text = discorsivaTemplate(data);
+    expect(text.length).toBeGreaterThan(80);
+    expect(text).not.toMatch(/^[-•*]\s/m); // niente elenchi: tono discorsivo
+    expect(findUnsupportedNumbers(text, buildAnalysisInput(data))).toEqual([]);
+    expect(DISCORSIVA_SYSTEM_PROMPT).toMatch(/SOLO i numeri presenti/);
+    expect(DISCORSIVA_SYSTEM_PROMPT).toMatch(/PEGGIORATIVO/); // positivo sì, ma mai spacciare un costo in aumento per un successo
+  });
+});

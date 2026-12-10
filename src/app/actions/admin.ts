@@ -3,62 +3,15 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import sharp from "sharp";
-import { z } from "zod";
 import { getDb } from "@/db";
-import { clients, users } from "@/db/schema";
-import { hashPassword, requireAdmin, validatePasswordStrength } from "@/lib/auth";
+import { clients } from "@/db/schema";
+import { requireAdmin } from "@/lib/auth";
 import { isEmail, parseEmails } from "@/lib/email";
 import { requireToken } from "@/lib/meta/provider";
 import { syncClientsFromMeta } from "@/lib/services/client-sync";
 import { deleteSetting, setSetting, SETTING_KEYS } from "@/lib/settings";
 
 export type FormState = { error?: string; ok?: string };
-
-const coachSchema = z.object({
-  name: z.string().trim().min(2, "Inserisci il nome."),
-  email: z.string().trim().toLowerCase().refine(isEmail, "Email non valida."),
-  phone: z.string().trim().max(40).optional(),
-});
-
-export async function createCoachAction(_: FormState, form: FormData): Promise<FormState> {
-  await requireAdmin();
-  const parsed = coachSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const password = String(form.get("password") ?? "");
-  const weak = validatePasswordStrength(password);
-  if (weak) return { error: weak };
-  const db = await getDb();
-  const [dup] = await db.select({ id: users.id }).from(users).where(eq(users.email, parsed.data.email)).limit(1);
-  if (dup) return { error: "Esiste già un utente con questa email." };
-  await db.insert(users).values({ ...parsed.data, phone: parsed.data.phone || null, role: "coach", passwordHash: await hashPassword(password) });
-  revalidatePath("/admin/coaches");
-  return { ok: "Sales Coach creato." };
-}
-
-export async function updateCoachAction(_: FormState, form: FormData): Promise<FormState> {
-  await requireAdmin();
-  const id = String(form.get("id"));
-  const parsed = coachSchema.safeParse(Object.fromEntries(form));
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message };
-  const db = await getDb();
-  const [dup] = await db.select({ id: users.id }).from(users).where(eq(users.email, parsed.data.email)).limit(1);
-  if (dup && dup.id !== id) return { error: "Esiste già un utente con questa email." };
-  await db.update(users).set({ ...parsed.data, phone: parsed.data.phone || null, active: form.get("active") === "on", updatedAt: new Date() }).where(eq(users.id, id));
-  revalidatePath("/admin/coaches");
-  return { ok: "Salvato." };
-}
-
-export async function resetCoachPasswordAction(_: FormState, form: FormData): Promise<FormState> {
-  await requireAdmin();
-  const password = String(form.get("password") ?? "");
-  const weak = validatePasswordStrength(password);
-  if (weak) return { error: weak };
-  const db = await getDb();
-  await db.update(users).set({ passwordHash: await hashPassword(password), updatedAt: new Date() }).where(eq(users.id, String(form.get("id"))));
-  const { sessions } = await import("@/db/schema");
-  await db.delete(sessions).where(eq(sessions.userId, String(form.get("id")))); // chiude le sessioni attive
-  return { ok: "Password aggiornata. Le sessioni attive sono state chiuse." };
-}
 
 async function logoToDataUrl(file: File): Promise<string> {
   if (file.size > 2_000_000) throw new Error("Il logo supera i 2 MB.");

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import { freshDb, mkClient, mkUser } from "./helpers";
 import { createAuthCode, listConnections, registerClient, revokeConnection, validateAuthRequest } from "@/lib/claude/oauth";
+import { getAnalysis } from "@/lib/dal";
 import { POST as register } from "@/app/api/oauth/register/route";
 import { POST as token } from "@/app/api/oauth/token/route";
 import { POST as mcp } from "@/app/api/mcp/route";
@@ -117,7 +118,7 @@ describe("endpoint MCP", () => {
     const init = await (await mcp(rpc(body.access_token, { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } }))).json();
     expect(init.result).toMatchObject({ protocolVersion: "2025-06-18", capabilities: { tools: {} } });
     const list = await (await mcp(rpc(body.access_token, { jsonrpc: "2.0", id: 2, method: "tools/list" }))).json();
-    expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(["list_clients", "get_client_performance"]);
+    expect(list.result.tools.map((t: { name: string }) => t.name)).toEqual(["list_clients", "get_client_performance", "get_analysis_brief", "save_client_analysis"]);
     expect((await mcp(rpc(body.access_token, { jsonrpc: "2.0", method: "notifications/initialized" }))).status).toBe(202);
     const unknown = await (await mcp(rpc(body.access_token, { jsonrpc: "2.0", id: 3, method: "boh" }))).json();
     expect(unknown.error.code).toBe(-32601);
@@ -149,5 +150,48 @@ describe("stato e revoca", () => {
     await revokeConnection(u.id, conns[0]!.id);
     expect(await listConnections(u.id)).toHaveLength(0);
     expect((await mcp(rpc(body.access_token, { jsonrpc: "2.0", id: 1, method: "ping" }))).status).toBe(401);
+  });
+});
+
+describe("analisi scritta dal Claude del coach", () => {
+  const DA = "2026-11-30", A = "2026-12-06";
+  const GOOD = "Ottime notizie per il tuo negozio: le campagne stanno funzionando bene e le persone rispondono con interesse alle inserzioni. Continuiamo a spingere ciò che funziona e proviamo una nuova creatività.";
+  async function run(userId: string, name: string, args: unknown) {
+    const { body } = await connect(userId);
+    const res = await (await mcp(rpc(body.access_token, { jsonrpc: "2.0", id: 5, method: "tools/call", params: { name, arguments: args } }))).json();
+    return res.result as { isError?: boolean; content: { text: string }[] };
+  }
+  const actorA = { id: "", role: "coach" as const, name: "", email: "", phone: null };
+
+  it("get_analysis_brief dà istruzioni di stile e dati del periodo", async () => {
+    const r = await run(coachA.id, "get_analysis_brief", { client_id: clientA, da: DA, a: A });
+    expect(r.isError).toBeUndefined();
+    const j = JSON.parse(r.content[0]!.text);
+    expect(j.istruzioni).toMatch(/SOLO i numeri presenti/);
+    expect(j.dati.cliente).toBe("Cliente di A");
+  });
+  it("salva un testo valido: finisce nell'analisi del periodo (quella usata dal report)", async () => {
+    const r = await run(coachA.id, "save_client_analysis", { client_id: clientA, da: DA, a: A, testo: GOOD });
+    expect(r.isError).toBeUndefined();
+    const saved = await getAnalysis({ ...actorA, id: coachA.id }, clientA, DA, A);
+    expect(saved?.text).toBe(GOOD);
+    expect(saved?.source).toBe("ai");
+  });
+  it("rifiuta numeri che non sono nei dati e non salva nulla", async () => {
+    const before = (await getAnalysis({ ...actorA, id: coachA.id }, clientA, DA, A))?.text;
+    const r = await run(coachA.id, "save_client_analysis", { client_id: clientA, da: DA, a: A, testo: GOOD + " Abbiamo incassato € 987.654,32 in più." });
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toMatch(/numeri che non compaiono/);
+    expect((await getAnalysis({ ...actorA, id: coachA.id }, clientA, DA, A))?.text).toBe(before);
+  });
+  it("il coach non può scrivere sull'analisi del cliente di un altro", async () => {
+    const r = await run(coachA.id, "save_client_analysis", { client_id: clientB, da: DA, a: A, testo: GOOD });
+    expect(r.isError).toBe(true);
+    expect(await getAnalysis({ ...actorA, id: coachB.id }, clientB, DA, A)).toBeNull();
+  });
+  it("valida le date e la lunghezza del testo", async () => {
+    expect((await run(coachA.id, "save_client_analysis", { client_id: clientA, da: "ieri", a: A, testo: GOOD })).isError).toBe(true);
+    expect((await run(coachA.id, "save_client_analysis", { client_id: clientA, da: A, a: DA, testo: GOOD })).isError).toBe(true);
+    expect((await run(coachA.id, "save_client_analysis", { client_id: clientA, da: DA, a: A, testo: "corto" })).isError).toBe(true);
   });
 });

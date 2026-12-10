@@ -53,6 +53,19 @@ Punti chiave
 Azioni per il periodo successivo
 1. 2-3 azioni concrete, specifiche e realizzabili (budget, creatività, pubblici, offerte, contenuti organici).`;
 
+/** Stile «discorsiva»: leggera, amichevole, in positivo. Stesse regole di verità sui numeri dello stile tecnico. */
+export const DISCORSIVA_SYSTEM_PROMPT = `Sei il Sales Coach di Abbigliamento Vincente (N.1 in Italia nel marketing per negozi di abbigliamento) e scrivi due righe di commento in cima al report per il CLIENTE FINALE: un titolare di negozio, non un tecnico. Il tono è caldo, leggero e incoraggiante, come se gli stessi raccontando com'è andata davanti a un caffè.
+
+REGOLE VINCOLANTI
+1. Usa SOLO i numeri presenti nel JSON che ti viene fornito. È VIETATO citare, stimare, arrotondare in modo diverso o inventare numeri, percentuali, benchmark o confronti che non compaiono nei dati. Se un dato manca, non parlarne.
+2. Metti in luce le cose positive: parti dalla buona notizia, valorizza ogni risultato che lo merita (acquisti, ritorno sull'investimento, crescita dei follower, campagne che funzionano, miglioramenti rispetto al periodo precedente) e fallo risaltare con i numeri veri.
+3. Onestà: non presentare mai come positivo ciò che non lo è. Per CPC, CPM e CPA un aumento è PEGGIORATIVO; per CTR, ROAS, click, acquisti, copertura un aumento è MIGLIORATIVO. Se qualcosa è andato peggio o non ha prodotto acquisti, dillo in una frase breve e gentile, presentandolo come occasione su cui lavorare, senza drammi e senza nasconderlo. Se una campagna ha 0 acquisti o ROAS null, di' che non ha generato acquisti tracciati, non che il ROAS è zero.
+4. Italiano semplice e parlato, dando del tu. Niente gergo: se citi una sigla (CTR, CPC, ROAS) spiegala in poche parole. Numeri in formato italiano (1.432 · € 282,52 · 4,46%).
+5. Massimo 180 parole.
+
+FORMATO: testo semplice in 3 o 4 paragrafi brevi, senza elenchi puntati, senza titoli, senza markdown. Chiudi con una frase sul prossimo passo, concreta e propositiva.`;
+
+export type AnalysisStyle = "standard" | "discorsiva";
 export type AnalysisResult = { text: string; source: "ai" | "template"; warning?: string };
 
 // ───── verifica che i numeri citati esistano nei dati ─────
@@ -112,15 +125,37 @@ export function templateAnalysis(d: PerformanceData): string {
   return `Punti chiave\n${pts.slice(0, 5).map((p) => `- ${p}`).join("\n")}\n\nAzioni per il periodo successivo\n${actions.slice(0, 3).map((x, i) => `${i + 1}. ${x}`).join("\n")}`;
 }
 
-export async function generateAnalysis(d: PerformanceData): Promise<AnalysisResult> {
+/** Versione automatica dello stile discorsivo (senza AI): parte dalle buone notizie, con soli numeri reali. */
+export function discorsivaTemplate(d: PerformanceData): string {
+  const a = d.ads, ig = d.instagram;
+  const label = formatRange(d.period.since, d.period.until);
+  const par: string[] = [];
+  if (!a.available) {
+    par.push(`Ciao! Per il periodo ${label} i dati delle campagne non sono ancora disponibili: appena si sistema il collegamento ti mandiamo il quadro completo.`);
+  } else {
+    const t = a.totals;
+    if (t.purchases > 0 && t.roas != null) par.push(`Bella notizia: nel periodo ${label} le tue campagne hanno portato ${formatInt(t.purchases)} acquisti per ${formatEuro(t.purchaseValue)}. In pratica, ogni euro investito ne ha riportati ${formatNumber(t.roas, 2)}!`);
+    else par.push(`Nel periodo ${label} hai investito ${formatEuro(t.spend)} e le tue inserzioni sono state viste ${formatInt(t.impressions)} volte, con ${formatInt(t.clicks)} persone che hanno cliccato per scoprire di più: tanta attenzione sul tuo negozio.`);
+    const best = [...a.campaigns].filter((c) => c.totals.roas != null && c.totals.purchases > 0).sort((x, y) => y.totals.roas! - x.totals.roas!)[0];
+    if (best) par.push(`La stella del periodo è la campagna "${best.name}": ${formatInt(best.totals.purchases)} acquisti con un ritorno di ${formatRoas(best.totals.roas!)}. È la strada giusta su cui spingere.`);
+    const up = Object.entries(a.deltas).find(([k, v]) => ["clicks", "purchases", "reach", "ctr", "roas"].includes(k) && v?.pct != null && v.direction === "up");
+    if (up && up[1]?.pct != null) par.push(`E c'è di più: rispetto al periodo precedente stai crescendo, con un +${formatNumber(Math.abs(up[1].pct), 1)}% su ${({ clicks: "click", purchases: "acquisti", reach: "copertura", ctr: "interesse verso le inserzioni (CTR)", roas: "ritorno sull'investimento (ROAS)" } as Record<string, string>)[up[0]]}.`);
+  }
+  if (ig.available && ig.followers?.delta != null && ig.followers.delta > 0) par.push(`Anche su Instagram si respira aria buona: ${formatInt(ig.followers.delta)} nuovi follower nel periodo.`);
+  par.push("Il prossimo passo? Continuiamo a spingere ciò che funziona e proviamo una nuova creatività per far salire ancora i risultati. Ne parliamo insieme!");
+  return par.join("\n\n");
+}
+
+export async function generateAnalysis(d: PerformanceData, style: AnalysisStyle = "standard"): Promise<AnalysisResult> {
   const input = buildAnalysisInput(d);
+  const fallback = () => (style === "discorsiva" ? discorsivaTemplate(d) : templateAnalysis(d));
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return { text: templateAnalysis(d), source: "template", warning: "ANTHROPIC_API_KEY non configurata: analisi generata con modello automatico." };
+  if (!apiKey) return { text: fallback(), source: "template", warning: "Claude non è ancora collegato alla piattaforma (manca la chiave API): usata una versione automatica." };
   const client = new Anthropic({ apiKey });
   const call = async (extra?: string) => {
     const res = await client.messages.create({
       model: analysisModel(), max_tokens: 900,
-      system: ANALYSIS_SYSTEM_PROMPT,
+      system: style === "discorsiva" ? DISCORSIVA_SYSTEM_PROMPT : ANALYSIS_SYSTEM_PROMPT,
       messages: [{ role: "user", content: `Dati del periodo in JSON:\n${JSON.stringify(input)}${extra ? "\n\n" + extra : ""}\n\nScrivi l'analisi.` }],
     });
     return res.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("\n").trim();
@@ -132,11 +167,11 @@ export async function generateAnalysis(d: PerformanceData): Promise<AnalysisResu
       text = await call(`ATTENZIONE: la bozza precedente citava numeri non presenti nei dati (${bad.join(", ")}). Riscrivi usando esclusivamente numeri del JSON.`);
       bad = findUnsupportedNumbers(text, input);
     }
-    if (bad.length) return { text: templateAnalysis(d), source: "template", warning: `L'analisi AI conteneva numeri non verificabili (${bad.join(", ")}): usata la versione automatica.` };
+    if (bad.length) return { text: fallback(), source: "template", warning: `L'analisi AI conteneva numeri non verificabili (${bad.join(", ")}): usata la versione automatica.` };
     return { text, source: "ai" };
   } catch (e) {
     const msg = e instanceof Error ? e.message : "errore sconosciuto";
-    return { text: templateAnalysis(d), source: "template", warning: `Analisi AI non disponibile (${msg}): usata la versione automatica.` };
+    return { text: fallback(), source: "template", warning: `Analisi AI non disponibile (${msg}): usata la versione automatica.` };
   }
 }
 

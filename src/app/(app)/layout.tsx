@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { LogOut } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import { requireActor } from "@/lib/auth";
 import { logoutAction } from "@/app/actions/auth";
 import { NavLink } from "@/components/nav-link";
@@ -18,7 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/reports", label: "Report", icon: <NavArt name="report" /> },
     { href: "/schedules", label: "Invii", icon: <NavArt name="invii" /> },
     ...(actor.role === "admin" ? [
-      { href: "/admin/coaches", label: "Coach", icon: <NavArt name="coach" /> },
+      { href: "/admin/team", label: "Team", icon: <NavArt name="coach" /> },
       { href: "/admin/settings", label: "Impost.", icon: <NavArt name="impostazioni" /> },
     ] : []),
   ];
@@ -34,7 +34,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {items.map((i) => <NavLink key={i.href} {...i} variant="side" />)}
         </nav>
         <div className="relative mt-auto border-t border-white/10 pt-5"><div className="mb-3 grid size-9 place-items-center rounded-full bg-gold font-display text-navy">{actor.name.split(" ").map((w) => w[0]).slice(0,2).join("").toUpperCase()}</div>
-          <p className="text-sm font-semibold truncate">{actor.name}</p>
+          <Link href="/account" title="Il mio account" className="block text-sm font-semibold truncate hover:text-gold">{actor.name}</Link>
           <p className="text-xs text-sky truncate">{actor.role === "admin" ? "Amministratore" : "Sales Coach"}</p>
           <form action={logoutAction}><button className="mt-3 inline-flex items-center gap-2 text-xs text-sky hover:text-white"><LogOut className="size-3.5" /> Esci</button></form>
         </div>
@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <div className="min-w-0 pb-24 lg:pb-0">
         <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between bg-navy/95 px-4 py-3 text-white backdrop-blur">
           <Link href="/" className="flex items-center gap-3"><Image src="/brand/mark-dark.png" alt="AV" width={40} height={28} className="h-7 w-auto" /><span className="font-display text-lg tracking-wide">Performance Hub</span></Link>
-          <div className="flex items-center gap-1"><ClaudeStatus userId={actor.id} variant="dark" /><form action={logoutAction}><button aria-label="Esci" className="p-2 text-sky"><LogOut className="size-5" /></button></form></div>
+          <div className="flex items-center gap-1"><ClaudeStatus userId={actor.id} variant="dark" /><Link href="/account" aria-label="Il mio account" className="p-2 text-sky"><UserRound className="size-5" /></Link><form action={logoutAction}><button aria-label="Esci" className="p-2 text-sky"><LogOut className="size-5" /></button></form></div>
         </header>
         <div className="mx-auto hidden w-full max-w-6xl justify-end px-8 pt-5 lg:flex"><ClaudeStatus userId={actor.id} /></div>
         <main className="mx-auto w-full max-w-6xl px-4 sm:px-8 py-6 sm:py-10">{children}</main>

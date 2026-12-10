@@ -37,7 +37,7 @@ export default async function ClaudePage({ searchParams }: { searchParams: Promi
               </li>
             ))}
           </ol>
-          <p className="mt-5 rounded-xl bg-cream-soft px-4 py-3 text-xs text-slate">Serve un piano Claude <b>Pro o Max</b>. Con Team o Enterprise il connettore lo aggiunge il Proprietario dell&apos;organizzazione. L&apos;accesso è in <b>sola lettura</b> e vedi solo i tuoi clienti.</p>
+          <p className="mt-5 rounded-xl bg-cream-soft px-4 py-3 text-xs text-slate">Serve un piano Claude <b>Pro o Max</b>. Con Team o Enterprise il connettore lo aggiunge il Proprietario dell&apos;organizzazione. Claude legge solo i tuoi clienti e può salvare soltanto il testo delle analisi dei report.</p>
         </Card>
         <Card className="p-5 sm:p-6">
           <h2 className="text-2xl text-navy">Collegamenti attivi</h2>

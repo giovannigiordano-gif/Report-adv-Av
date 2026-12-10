@@ -1,4 +1,4 @@
-import { CORS, originOf, SCOPE } from "@/lib/claude/oauth";
+import { CORS, originOf, SCOPES } from "@/lib/claude/oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -9,7 +9,7 @@ export async function GET(req: Request) {
     resource: `${o}/api/mcp`,
     authorization_servers: [o],
     bearer_methods_supported: ["header"],
-    scopes_supported: [SCOPE],
+    scopes_supported: SCOPES,
     resource_name: "Abbigliamento Vincente · Performance Hub",
   }, { headers: CORS });
 }

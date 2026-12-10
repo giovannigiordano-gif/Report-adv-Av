@@ -203,7 +203,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {/* ───────── ANALISI ───────── */}
       <SectionTitle id="analisi" n="07" sub="Scritta per il cliente finale · modificabile prima di scaricare o inviare">Analisi del periodo</SectionTitle>
-      <AnalysisBox key={`${period.since}-${period.until}-${analysis?.updatedAt?.toString() ?? ""}`} clientId={id} periodQuery={periodQuery} initialText={analysis?.text ?? null} initialSource={analysis?.source ?? null} />
+      <AnalysisBox key={`${period.since}-${period.until}-${analysis?.updatedAt?.toString() ?? ""}`} clientId={id} clientName={client.name} periodQuery={periodQuery} since={period.since} until={period.until} initialText={analysis?.text ?? null} initialSource={analysis?.source ?? null} claudeConnected={claudeConns.length > 0} />
       <p className="pt-6 text-center text-[11px] text-mist">Dati: Meta Ads Manager · Instagram · aggiornati al {formatRange(addDays(today, 0), addDays(today, 0))}</p>
     </div>
   );

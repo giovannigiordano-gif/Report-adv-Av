@@ -12,7 +12,9 @@ import type { Actor } from "@/lib/auth";
 export const ACCESS_TTL_S = 3600;
 const REFRESH_TTL_MS = 90 * 86400_000;
 const CODE_TTL_MS = 10 * 60_000;
-export const SCOPE = "claude:read";
+/** claude:read = consultare i dati dei propri clienti; claude:write = salvare il testo dell'analisi del report (nient'altro). */
+export const SCOPES = ["claude:read", "claude:write"];
+export const SCOPE = SCOPES.join(" ");
 
 /** Origine pubblica dell'app (APP_URL, altrimenti dagli header della richiesta). */
 export const originOf = (req: Request): string => originFromHeaders(req.headers, new URL(req.url).host);

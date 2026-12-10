@@ -12,4 +12,4 @@ export function proxy(req: NextRequest) {
   return NextResponse.next();
 }
 
-export const config = { matcher: ["/((?!api|_next|brand|demo|login|icon.png|favicon.ico|\\.well-known).*)"] };
+export const config = { matcher: ["/((?!api|_next|brand|demo|login|guida|icon.png|favicon.ico|\\.well-known).*)"] };

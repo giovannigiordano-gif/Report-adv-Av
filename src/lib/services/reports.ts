@@ -3,7 +3,7 @@ import { getDb } from "@/db";
 import { reports, schedules } from "@/db/schema";
 import type { Actor } from "../auth";
 import { HttpError } from "../auth";
-import { generateAnalysis } from "../analysis";
+import { generateAnalysis, type AnalysisStyle } from "../analysis";
 import { getAnalysis, getReport, requireClient, saveAnalysis } from "../dal";
 import { isEmail, sendReportEmail } from "../email";
 import { computePerformance, type PerformanceData } from "../performance";
@@ -15,12 +15,12 @@ import type { Period } from "../dates";
 /** Attore interno per i job schedulati (cron): accesso admin, mai esposto a utenti. */
 export const SYSTEM_ACTOR: Actor = { id: "00000000-0000-0000-0000-000000000000", role: "admin", name: "Sistema", email: "system@local", phone: null };
 
-export async function ensureAnalysis(actor: Actor, clientId: string, period: Period, data: PerformanceData, opts: { regenerate?: boolean } = {}) {
+export async function ensureAnalysis(actor: Actor, clientId: string, period: Period, data: PerformanceData, opts: { regenerate?: boolean; style?: AnalysisStyle } = {}) {
   if (!opts.regenerate) {
     const saved = await getAnalysis(actor, clientId, period.since, period.until);
     if (saved) return { text: saved.text, source: saved.source as "ai" | "template" | "manual", warning: undefined as string | undefined };
   }
-  const gen = await generateAnalysis(data);
+  const gen = await generateAnalysis(data, opts.style);
   await saveAnalysis(actor, clientId, period.since, period.until, gen.text, gen.source);
   return { text: gen.text, source: gen.source, warning: gen.warning };
 }

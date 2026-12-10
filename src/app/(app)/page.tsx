@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Plus, ChevronRight } from "lucide-react";
 import { ClientList, ExcludeForm } from "@/components/client-list";
@@ -23,7 +24,9 @@ export const maxDuration = 60;
 /** Oltre questa soglia la dashboard mostra un elenco compatto: i KPI di centinaia di clienti non si caricano in una sola pagina. */
 const KPI_CARDS_MAX = 12;
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const sp = await searchParams;
+  const initial = { q: sp.q ?? "", coach: sp.coach ?? "", ig: sp.ig === "yes" || sp.ig === "no" ? sp.ig : "", ads: sp.ads === "yes" || sp.ads === "no" ? sp.ads : "", sort: ["az", "za", "new"].includes(sp.sort ?? "") ? sp.sort! : "az" };
   const actor = await requireActor();
   const isAdmin = actor.role === "admin";
   if (isAdmin) await autoSyncIfDue();
@@ -33,28 +36,13 @@ export default async function Home() {
   const period = resolvePreset("last_7", todayInRome());
   const compact = clients.length > KPI_CARDS_MAX;
   const data = compact ? [] : await Promise.all(clients.map((c) => computePerformance(c, period).catch(() => null)));
-  return (
-    <>
-      <OrbLeave />
-      <PageHeader
-        title={isAdmin ? "Tutti i clienti" : "I tuoi clienti"}
-        subtitle={<>{compact ? `${clients.length} clienti` : <>Ultimi 7 giorni · {formatRange(period.since, period.until)}</>}</>}
-        actions={isAdmin ? <div className="flex flex-wrap items-start gap-2"><SyncClientsButton /><Link href="/clients/new" className={buttonClass("gold")}><Plus className="size-4" />Nuovo cliente</Link></div> : null}
-      />
-      {clients.length === 0 ? (
-        <Card className="p-8 text-center sm:p-10">
-          <p className="font-display text-2xl text-navy">Nessun cliente da mostrare</p>
-          <p className="mt-2 text-sm text-slate">{isAdmin ? "I clienti vengono importati da Meta all'apertura della dashboard (serve il token in Impostazioni). Puoi anche premere «Sincronizza da Meta»." : "Non hai ancora clienti assegnati. Contatta l'amministratore."}</p>
-        </Card>
-      ) : compact ? (
-        <ClientList isAdmin={isAdmin} rows={clients.map((c) => ({ id: c.id, name: c.name, logo: c.logoData, coach: c.coach?.name ?? null, ig: c.igUsername }))} />
-      ) : (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-          {clients.map((c, i) => {
+  const rows = clients.map((c) => ({ id: c.id, name: c.name, logo: c.logoData, coach: c.coach?.name ?? null, ig: c.igUsername, hasAds: !!c.adAccountId, created: c.createdAt ? new Date(c.createdAt).getTime() : 0 }));
+  const cards: Record<string, React.ReactNode> = {};
+  clients.forEach((c, i) => {
             const d = data[i];
             const a = d?.ads;
-            return (
-              <Reveal key={c.id} delay={i * 80}><Link href={`/clients/${c.id}`} className="group block ring-focus rounded-2xl">
+            cards[c.id] = (
+              <Reveal delay={i * 80}><Link href={`/clients/${c.id}`} className="group block ring-focus rounded-2xl">
                 <Card data-fx data-tilt className="fx tilt lift relative h-full overflow-hidden p-5 group-hover:border-sky/60">
                   <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-royal via-azure to-gold opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
                   <div className="flex items-start gap-3">
@@ -90,8 +78,23 @@ export default async function Home() {
                 </Card>
               </Link>{isAdmin ? <div className="mt-1 flex justify-end"><ExcludeForm id={c.id} active label="Escludi" /></div> : null}</Reveal>
             );
-          })}
-        </div>
+  });
+  return (
+    <>
+      <OrbLeave />
+      <PageHeader
+        title={isAdmin ? "Tutti i clienti" : "I tuoi clienti"}
+        subtitle={<>{compact ? `${clients.length} clienti` : <>Ultimi 7 giorni · {formatRange(period.since, period.until)}</>}</>}
+        actions={isAdmin ? <div className="flex flex-wrap items-start gap-2"><SyncClientsButton /><Link href="/clients/new" className={buttonClass("gold")}><Plus className="size-4" />Nuovo cliente</Link></div> : null}
+      />
+      {clients.length === 0 ? (
+        <Card className="p-8 text-center sm:p-10">
+          <Image src="/art/rail.webp" alt="" aria-hidden width={760} height={719} unoptimized className="mx-auto mb-3 h-auto w-56 sm:w-64" />
+          <p className="font-display text-2xl text-navy">Nessun cliente da mostrare</p>
+          <p className="mt-2 text-sm text-slate">{isAdmin ? "I clienti vengono importati da Meta all'apertura della dashboard (serve il token in Impostazioni). Puoi anche premere «Sincronizza da Meta»." : "Non hai ancora clienti assegnati. Contatta l'amministratore."}</p>
+        </Card>
+      ) : (
+        <ClientList isAdmin={isAdmin} initial={initial} rows={rows} cards={compact ? undefined : cards} />
       )}
       {isAdmin && excluded.length > 0 ? (
         <details className="mt-8 rounded-2xl border border-line bg-white p-4">
