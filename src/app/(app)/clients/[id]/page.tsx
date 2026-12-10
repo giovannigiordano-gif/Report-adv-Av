@@ -77,8 +77,6 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       <PeriodSelector clientId={id} clients={clients.map((c) => ({ id: c.id, name: c.name }))} preset={preset} since={period.since} until={period.until} maxDate={today} />
       <div className="pt-4"><ReportActions clientId={id} periodQuery={periodQuery} recipients={client.recipients} coachEmail={client.coach?.email} /></div>
-      <div className="pt-4"><CampaignAutopilot connected={claudeConns.length > 0} /></div>
-
       {ads.source === "demo" ? <div className="pt-2"><Notice tone="info" title="Dati demo">Questo cliente usa dati dimostrativi: collega un account pubblicitario reale dalla scheda cliente.</Notice></div> : null}
 
       <div className="pt-3"><SectionNav items={[{ id: "ads", label: "Investimento" }, { id: "vendite", label: "Vendite" }, { id: "andamento", label: "Andamento" }, { id: "campagne", label: "Campagne" }, { id: "creativita", label: "Creatività" }, { id: "instagram", label: "Instagram" }, { id: "analisi", label: "Analisi" }]} /></div>
@@ -204,6 +202,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       {/* ───────── ANALISI ───────── */}
       <SectionTitle id="analisi" n="07" sub="Scritta per il cliente finale · modificabile prima di scaricare o inviare">Analisi del periodo</SectionTitle>
       <AnalysisBox key={`${period.since}-${period.until}-${analysis?.updatedAt?.toString() ?? ""}`} clientId={id} clientName={client.name} periodQuery={periodQuery} since={period.since} until={period.until} initialText={analysis?.text ?? null} initialSource={analysis?.source ?? null} claudeConnected={claudeConns.length > 0} />
+      <div className="pt-8"><CampaignAutopilot connected={claudeConns.length > 0} /></div>
       <p className="pt-6 text-center text-[11px] text-mist">Dati: Meta Ads Manager · Instagram · aggiornati al {formatRange(addDays(today, 0), addDays(today, 0))}</p>
     </div>
   );
