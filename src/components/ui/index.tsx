@@ -3,13 +3,13 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const button = cva(
-  "inline-flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all disabled:opacity-50 disabled:pointer-events-none active:scale-[0.98] whitespace-nowrap",
+  "shine ring-focus inline-flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all duration-300 ease-[var(--ease-out)] disabled:opacity-50 disabled:pointer-events-none active:scale-[0.97] whitespace-nowrap",
   {
     variants: {
       variant: {
-        primary: "bg-navy text-white hover:bg-royal shadow-sm",
-        gold: "bg-gold text-navy hover:brightness-95 shadow-sm",
-        outline: "border border-line bg-white text-navy hover:bg-cream-soft",
+        primary: "bg-gradient-to-b from-royal to-navy text-white shadow-[0_8px_20px_-8px_rgba(1,53,112,.7)] hover:-translate-y-px hover:shadow-[0_12px_24px_-8px_rgba(1,53,112,.8)]",
+        gold: "bg-gradient-to-b from-[#F6D25A] to-gold text-navy shadow-[0_8px_20px_-8px_rgba(238,193,43,.9)] hover:-translate-y-px",
+        outline: "border border-line bg-white text-navy hover:border-navy/40 hover:bg-cream-soft",
         ghost: "text-slate hover:bg-black/5",
         danger: "bg-negative text-white hover:brightness-95",
       },
@@ -56,7 +56,7 @@ export const Field = ({ label, hint, children, className }: { label: string; hin
 );
 
 export const Card = ({ className, ...p }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("rounded-2xl border border-line-soft bg-white shadow-[0_1px_2px_rgba(1,53,112,0.04)]", className)} {...p} />
+  <div className={cn("surface", className)} {...p} />
 );
 
 export function Badge({ tone = "neutral", className, ...p }: React.HTMLAttributes<HTMLSpanElement> & { tone?: "neutral" | "navy" | "gold" | "good" | "bad" | "warn" }) {
@@ -79,10 +79,14 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-export const SectionTitle = ({ children, sub }: { children: React.ReactNode; sub?: string }) => (
-  <div className="mb-3 mt-8">
-    <div className="flex items-center gap-2"><span className="h-1 w-4 rounded-full bg-gold" /><h2 className="text-xl text-navy">{children}</h2></div>
-    {sub ? <p className="mt-1 text-xs text-mist">{sub}</p> : null}
+export const SectionTitle = ({ children, sub, id, n }: { children: React.ReactNode; sub?: string; id?: string; n?: string }) => (
+  <div id={id} className="mb-4 mt-12 first:mt-0">
+    <div className="flex items-baseline gap-3">
+      {n ? <span className="font-display text-sm text-gold tabular drop-shadow-[0_1px_0_rgba(1,53,112,.15)]">{n}</span> : <span className="h-1 w-4 translate-y-[-3px] rounded-full bg-gold" />}
+      <h2 className="text-2xl sm:text-[1.7rem] leading-none text-navy">{children}</h2>
+      <span className="hairline ml-2 hidden flex-1 sm:block" />
+    </div>
+    {sub ? <p className="mt-2 text-[13px] text-slate/80">{sub}</p> : null}
   </div>
 );
 

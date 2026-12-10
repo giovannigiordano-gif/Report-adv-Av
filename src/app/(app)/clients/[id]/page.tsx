@@ -9,6 +9,10 @@ import { formatEuro, formatInt, formatNumber, formatPercent, formatRoas } from "
 import { computeDelta, KPI } from "@/lib/kpi/definitions";
 import { Badge, buttonClass, Card, Notice, SectionTitle } from "@/components/ui";
 import { DeltaBadge } from "@/components/delta";
+import { Kpi } from "@/components/kpi-card";
+import { SectionNav } from "@/components/section-nav";
+import { Reveal } from "@/components/motion/reveal";
+import { Sparkline } from "@/components/motion/sparkline";
 import { ClientAvatar } from "@/components/client-avatar";
 import { PeriodSelector } from "@/components/period-selector";
 import { DailyBars, MiniBars, TrendArea } from "@/components/charts";
@@ -18,17 +22,6 @@ import type { Delta } from "@/lib/kpi/types";
 /* eslint-disable @next/next/no-img-element */
 
 export const maxDuration = 60;
-
-function Kpi({ label, value, delta, hint, accent }: { label: string; value: string; delta?: Delta | null; hint?: string; accent?: boolean }) {
-  return (
-    <Card className={accent ? "bg-navy border-navy p-4 text-white" : "p-4"}>
-      <p className={accent ? "eyebrow !text-sky" : "eyebrow"}>{label}</p>
-      <p className={`font-display text-[1.9rem] leading-none mt-2 tabular ${accent ? "text-white" : "text-navy"}`}>{value}</p>
-      {delta !== undefined ? <div className="mt-2"><DeltaBadge delta={delta} /></div> : null}
-      {hint ? <p className={`mt-1 text-[11px] ${accent ? "text-sky" : "text-mist"}`}>{hint}</p> : null}
-    </Card>
-  );
-}
 
 function Unavailable({ title, reason }: { title: string; reason: string }) {
   return <Notice tone="warn" title={`${title}: Dato non disponibile`}>{reason}</Notice>;
@@ -50,49 +43,61 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
   return (
     <div className="space-y-2">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4 min-w-0">
-          <ClientAvatar name={client.name} logo={client.logoData} className="size-16 text-2xl" />
-          <div className="min-w-0">
-            <h1 className="text-3xl sm:text-4xl text-navy leading-none truncate">{client.name}</h1>
-            <p className="mt-1.5 text-sm text-slate">{periodSubtitle(period)}</p>
-            <p className="text-xs text-mist">Confronto con {formatRange(data.previous.since, data.previous.until)}{client.coach ? ` · Coach: ${client.coach.name}` : ""}</p>
+      <header className="grain relative overflow-hidden rounded-3xl bg-gradient-to-br from-navy via-navy to-navy-deep p-5 text-white shadow-[0_30px_60px_-30px_rgba(1,53,112,.8)] sm:p-8">
+        <span aria-hidden className="absolute -right-16 -top-20 size-72 rounded-full bg-royal/50 blur-2xl" style={{ animation: "floaty 14s ease-in-out infinite" }} />
+        <span aria-hidden className="absolute -bottom-24 left-1/3 size-64 rounded-full bg-azure/20 blur-3xl" style={{ animation: "drift 18s ease-in-out infinite" }} />
+        <span aria-hidden className="absolute bottom-2 right-6 hidden font-display text-[7rem] leading-none text-white/[0.04] sm:block">AV</span>
+        <div className="relative flex flex-wrap items-end justify-between gap-6">
+          <div className="flex min-w-0 items-center gap-4 sm:gap-5">
+            <ClientAvatar name={client.name} logo={client.logoData} className="size-16 !rounded-2xl text-2xl ring-4 ring-white/10 sm:size-20" />
+            <div className="min-w-0">
+              <p className="eyebrow !text-gold">Performance cliente</p>
+              <h1 className="mt-1.5 break-words text-4xl leading-[0.95] sm:text-5xl">{client.name}</h1>
+              <div className="mt-3 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full bg-white/10 px-3 py-1 font-semibold backdrop-blur">{periodSubtitle(period)}</span>
+                <span className="rounded-full bg-white/5 px-3 py-1 text-sky">vs {formatRange(data.previous.since, data.previous.until)}</span>
+                {client.coach ? <span className="rounded-full bg-gold/15 px-3 py-1 font-semibold text-gold">Coach · {client.coach.name}</span> : null}
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 lg:absolute lg:right-0 lg:top-0">
+            <Link href={`/clients/${id}/schedules`} className="shine inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"><CalendarClock className="size-4" />Invii automatici</Link>
+            {actor.role === "admin" ? <Link href={`/clients/${id}/edit`} className="shine inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"><Pencil className="size-4" />Modifica</Link> : null}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link href={`/clients/${id}/schedules`} className={buttonClass("ghost")}><CalendarClock className="size-4" />Invii automatici</Link>
-          {actor.role === "admin" ? <Link href={`/clients/${id}/edit`} className={buttonClass("ghost")}><Pencil className="size-4" />Modifica</Link> : null}
-        </div>
-      </div>
+      </header>
+      <div className="h-4" />
 
       <PeriodSelector clientId={id} clients={clients.map((c) => ({ id: c.id, name: c.name }))} preset={preset} since={period.since} until={period.until} maxDate={today} />
       <div className="pt-4"><ReportActions clientId={id} periodQuery={periodQuery} recipients={client.recipients} coachEmail={client.coach?.email} /></div>
 
       {ads.source === "demo" ? <div className="pt-2"><Notice tone="info" title="Dati demo">Questo cliente usa dati dimostrativi: collega un account pubblicitario reale dalla scheda cliente.</Notice></div> : null}
 
+      <div className="pt-3"><SectionNav items={[{ id: "ads", label: "Investimento" }, { id: "vendite", label: "Vendite" }, { id: "andamento", label: "Andamento" }, { id: "campagne", label: "Campagne" }, { id: "creativita", label: "Creatività" }, { id: "instagram", label: "Instagram" }, { id: "analisi", label: "Analisi" }]} /></div>
+
       {/* ───────── META ADS ───────── */}
-      <SectionTitle sub="Quanto hai investito e quante persone hai raggiunto">Meta Ads · investimento e visibilità</SectionTitle>
+      <SectionTitle id="ads" n="01" sub="Quanto hai investito e quante persone hai raggiunto">Meta Ads · investimento e visibilità</SectionTitle>
       {!ads.available ? <Unavailable title="Meta Ads" reason={ads.reason ?? "Dati non recuperabili."} /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label="Spesa totale" value={formatEuro(t.spend)} delta={d.spend} hint="Budget investito" />
-            <Kpi label="Copertura" value={t.reach != null ? formatInt(t.reach) : "—"} delta={d.reach} hint="Persone raggiunte" />
-            <Kpi label="Impressioni" value={formatInt(t.impressions)} delta={d.impressions} hint="Visualizzazioni totali" />
-            <Kpi label="Frequenza" value={t.frequency != null ? formatNumber(t.frequency, 2) : "—"} delta={d.frequency} hint="Passaggi medi per persona" />
+            <Kpi label="Spesa totale" value={formatEuro(t.spend)} delta={d.spend} hint="Budget investito" spark={ads.daily.map((p) => p.spend)} />
+            <Kpi delay={60} label="Copertura" value={t.reach != null ? formatInt(t.reach) : "—"} delta={d.reach} hint="Persone raggiunte" />
+            <Kpi delay={120} label="Impressioni" value={formatInt(t.impressions)} delta={d.impressions} hint="Visualizzazioni totali" />
+            <Kpi delay={180} label="Frequenza" value={t.frequency != null ? formatNumber(t.frequency, 2) : "—"} delta={d.frequency} hint="Passaggi medi per persona" />
           </div>
           <SectionTitle sub="Interesse generato dagli annunci e costo">Interazione e costi</SectionTitle>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label="Click totali" value={formatInt(t.clicks)} delta={d.clicks} />
-            <Kpi label="CTR medio" value={t.ctr != null ? formatPercent(t.ctr) : "—"} delta={d.ctr} hint="Click ogni 100 visualizzazioni" />
-            <Kpi label="CPC" value={t.cpc != null ? formatEuro(t.cpc) : "—"} delta={d.cpc} hint="Costo per click" />
-            <Kpi label="CPM" value={t.cpm != null ? formatEuro(t.cpm) : "—"} delta={d.cpm} hint="Costo per 1.000 impressioni" />
+            <Kpi label="Click totali" value={formatInt(t.clicks)} delta={d.clicks} spark={ads.daily.map((p) => p.clicks)} />
+            <Kpi delay={60} label="CTR medio" value={t.ctr != null ? formatPercent(t.ctr) : "—"} delta={d.ctr} hint="Click ogni 100 visualizzazioni" />
+            <Kpi delay={120} label="CPC" value={t.cpc != null ? formatEuro(t.cpc) : "—"} delta={d.cpc} hint="Costo per click" />
+            <Kpi delay={180} label="CPM" value={t.cpm != null ? formatEuro(t.cpm) : "—"} delta={d.cpm} hint="Costo per 1.000 impressioni" />
           </div>
-          <SectionTitle sub="Cosa hanno prodotto le campagne in vendite">Risultati di vendita</SectionTitle>
+          <SectionTitle id="vendite" n="02" sub="Cosa hanno prodotto le campagne in vendite">Risultati di vendita</SectionTitle>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Kpi label="Acquisti" value={formatInt(t.purchases)} delta={d.purchases} hint={t.purchases === 0 ? "Nessun acquisto tracciato" : undefined} />
-            <Kpi label="Valore acquisti" value={t.purchases ? formatEuro(t.purchaseValue) : "—"} delta={d.purchaseValue} />
-            <Kpi label="Costo per acquisto (CPA)" value={t.cpa != null ? formatEuro(t.cpa) : "—"} delta={d.cpa} />
-            <Kpi label="ROAS" value={t.roas != null ? formatRoas(t.roas) : "—"} delta={d.roas} hint={t.roas != null ? `Ogni € 1 investito ne rende ${formatNumber(t.roas, 2)}` : "Nessun acquisto tracciato"} accent />
+            <Kpi delay={60} label="Valore acquisti" value={t.purchases ? formatEuro(t.purchaseValue) : "—"} delta={d.purchaseValue} />
+            <Kpi delay={120} label="Costo per acquisto (CPA)" value={t.cpa != null ? formatEuro(t.cpa) : "—"} delta={d.cpa} />
+            <Kpi delay={180} label="ROAS" value={t.roas != null ? formatRoas(t.roas) : "—"} delta={d.roas} hint={t.roas != null ? `Ogni € 1 investito ne rende ${formatNumber(t.roas, 2)}` : "Nessun acquisto tracciato"} accent />
           </div>
           {ads.followerCampaign.exists ? (
             <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -100,7 +105,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             </div>
           ) : null}
 
-          <SectionTitle sub="Ogni punto è una settimana di 7 giorni; l'ultimo coincide con la fine del periodo">Andamento impressioni · ultime 8 settimane</SectionTitle>
+          <SectionTitle id="andamento" n="03" sub="Ogni punto è una settimana di 7 giorni; l'ultimo coincide con la fine del periodo">Andamento impressioni · ultime 8 settimane</SectionTitle>
           <Card className="p-4"><TrendArea data={ads.trend.map((p) => ({ label: p.label, value: p.impressions }))} fmt="int" /></Card>
 
           <SectionTitle sub="Verde = variazione favorevole, rosso = sfavorevole (per CPC e CPM un aumento è un peggioramento)">Andamento ultime 4 settimane</SectionTitle>
@@ -123,7 +128,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             <Card className="p-4"><p className="eyebrow mb-2">Click giornalieri</p><DailyBars data={ads.daily.map((p) => ({ label: p.label, value: p.clicks }))} fmt="int" color="#2FA2F8" height={190} /></Card>
           </div>
 
-          <SectionTitle sub={`${formatInt(ads.campaignCount)} ${ads.campaignCount === 1 ? "campagna" : "campagne"} · ${formatInt(ads.adsetCount)} ${ads.adsetCount === 1 ? "gruppo di inserzioni" : "gruppi di inserzioni"} · ${formatInt(ads.adCount)} ${ads.adCount === 1 ? "inserzione" : "inserzioni"}`}>Dettaglio campagne</SectionTitle>
+          <SectionTitle id="campagne" n="04" sub={`${formatInt(ads.campaignCount)} ${ads.campaignCount === 1 ? "campagna" : "campagne"} · ${formatInt(ads.adsetCount)} ${ads.adsetCount === 1 ? "gruppo di inserzioni" : "gruppi di inserzioni"} · ${formatInt(ads.adCount)} ${ads.adCount === 1 ? "inserzione" : "inserzioni"}`}>Dettaglio campagne</SectionTitle>
           {ads.campaigns.length === 0 ? <Unavailable title="Campagne" reason="Nessuna campagna ha avuto spesa o impressioni nel periodo." /> : (
             <div className="space-y-3">
               {ads.campaigns.map((c) => (
@@ -155,7 +160,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
             </div>
           )}
 
-          <SectionTitle sub={ads.topCriterion === "roas" ? "Classificate per valore degli acquisti generati" : "Classificate per click (nessun acquisto tracciato nel periodo)"}>Le 3 inserzioni migliori</SectionTitle>
+          <SectionTitle id="creativita" n="05" sub={ads.topCriterion === "roas" ? "Classificate per valore degli acquisti generati" : "Classificate per click (nessun acquisto tracciato nel periodo)"}>Le 3 inserzioni migliori</SectionTitle>
           <div className="grid gap-3 md:grid-cols-3">
             {ads.topAds.map((a, i) => (
               <Card key={a.id} className="overflow-hidden">
@@ -189,7 +194,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
       <InstagramSection data={data} />
 
       {/* ───────── ANALISI ───────── */}
-      <SectionTitle sub="Scritta per il cliente finale · modificabile prima di scaricare o inviare">Analisi del periodo</SectionTitle>
+      <SectionTitle id="analisi" n="07" sub="Scritta per il cliente finale · modificabile prima di scaricare o inviare">Analisi del periodo</SectionTitle>
       <AnalysisBox key={`${period.since}-${period.until}-${analysis?.updatedAt?.toString() ?? ""}`} clientId={id} periodQuery={periodQuery} initialText={analysis?.text ?? null} initialSource={analysis?.source ?? null} />
       <p className="pt-6 text-center text-[11px] text-mist">Dati: Meta Ads Manager · Instagram · aggiornati al {formatRange(addDays(today, 0), addDays(today, 0))}</p>
     </div>
@@ -200,7 +205,7 @@ function InstagramSection({ data }: { data: PerformanceData }) {
   const ig = data.instagram;
   return (
     <>
-      <SectionTitle sub={ig.username ? `@${ig.username}` : "Profilo Instagram"}>Instagram organico</SectionTitle>
+      <SectionTitle id="instagram" n="06" sub={ig.username ? `@${ig.username}` : "Profilo Instagram"}>Instagram organico</SectionTitle>
       {!ig.available ? <Unavailable title="Instagram" reason={ig.reason ?? "Dati non recuperabili."} /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

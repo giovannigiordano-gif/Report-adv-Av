@@ -14,8 +14,9 @@ export function NavLink({ href, label, icon, exact, variant }: { href: string; l
     );
   }
   return (
-    <Link href={href} className={cn("flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition", active ? "bg-royal text-white" : "text-sky hover:bg-royal/40 hover:text-white")}>
-      {icon}{label}
+    <Link href={href} className={cn("group relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-300 ease-[var(--ease-out)]", active ? "bg-white/10 text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,.08)]" : "text-sky/90 hover:translate-x-0.5 hover:bg-white/5 hover:text-white")}>
+      <span aria-hidden className={cn("absolute -left-5 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-gold transition-all duration-300", active ? "opacity-100" : "scale-y-0 opacity-0")} />
+      <span className={cn("transition-transform duration-300 group-hover:scale-110", active && "text-gold")}>{icon}</span>{label}
     </Link>
   );
 }
