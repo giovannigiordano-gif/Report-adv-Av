@@ -34,7 +34,7 @@ export type Discovery = {
  *  3) Account Instagram del Business proprietario
  * Si usa il primo passo che produce risultati; zero o più di uno → selettore manuale.
  */
-export async function discoverInstagram(token: string, adAccountId: string): Promise<Discovery> {
+export async function discoverInstagram(token: string, adAccountId: string, opts: { skipAll?: boolean } = {}): Promise<Discovery> {
   const act = normalizeAdAccountId(adAccountId);
   const steps: Discovery["steps"] = [];
 
@@ -64,7 +64,7 @@ export async function discoverInstagram(token: string, adAccountId: string): Pro
     candidates = s3;
   }
 
-  const allAccessible = candidates.length === 1 ? candidates : await listAllInstagramAccounts(token);
+  const allAccessible = candidates.length === 1 || opts.skipAll ? candidates : await listAllInstagramAccounts(token);
   return {
     auto: candidates.length === 1 ? candidates[0]! : null,
     candidates,
@@ -74,17 +74,24 @@ export async function discoverInstagram(token: string, adAccountId: string): Pro
 }
 
 /** Tutti gli account Instagram raggiungibili dal token (pagine + business). */
-export async function listAllInstagramAccounts(token: string): Promise<IgAccount[]> {
+export async function listAllInstagramAccounts(token: string, opts: { budgetMs?: number } = {}): Promise<IgAccount[]> {
+  // Un token utente può vedere decine di Business: le richieste partono in parallelo (poche alla volta)
+  // e, scaduto il budget di tempo, si restituisce quanto trovato finora invece di far scadere la funzione.
+  const deadline = Date.now() + (opts.budgetMs ?? 20_000);
   const out: (IgAccount | null)[] = [];
   const pages = await safe(() => graphGetAll<{ instagram_business_account?: RawIg }>("me/accounts", { fields: "instagram_business_account{id,username,profile_picture_url}" }, token, 5));
   for (const p of pages) if (p.instagram_business_account) out.push(toIg(p.instagram_business_account, "Pagina"));
   const businesses = await safe(() => graphGetAll<{ id: string }>("me/businesses", { fields: "id" }, token, 3));
-  for (const b of businesses) {
-    for (const edge of ["instagram_accounts", "owned_instagram_accounts"]) {
-      const rows = await safe(() => graphGetAll<RawIg>(`${b.id}/${edge}`, { fields: edge === "instagram_accounts" ? "id,username,profile_pic" : "id,username,profile_picture_url" }, token, 3));
+  const jobs = businesses.flatMap((b) => (["instagram_accounts", "owned_instagram_accounts"] as const).map((edge) => ({ id: b.id, edge })));
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length && Date.now() < deadline) {
+      const { id, edge } = jobs[next++]!;
+      const rows = await safe(() => graphGetAll<RawIg>(`${id}/${edge}`, { fields: edge === "instagram_accounts" ? "id,username,profile_pic" : "id,username,profile_picture_url" }, token, 3));
       for (const r of rows) out.push(toIg(r, "Business"));
     }
-  }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
   return dedupe(out).sort((a, b) => a.username.localeCompare(b.username));
 }
 
@@ -113,7 +120,8 @@ export async function fetchIgAccountTotals(token: string, igId: string, since: s
   const notes: string[] = [];
   const windows: [string, string][] = [];
   for (let s = since; s <= until; s = addDays(s, 30)) windows.push([s, addDays(s, 29) < until ? addDays(s, 29) : until]);
-  for (const metric of IG_ACCOUNT_METRICS) {
+  // Le metriche sono indipendenti: si chiedono in parallelo (le finestre di ogni metrica restano in sequenza).
+  const perMetric = IG_ACCOUNT_METRICS.map(async (metric) => {
     let sum = 0; let ok = true;
     for (const [ws, we] of windows) {
       try {
@@ -127,18 +135,21 @@ export async function fetchIgAccountTotals(token: string, igId: string, since: s
       }
     }
     // reach non è additivo tra finestre diverse: con più finestre non è esatto
-    if (metric === "reach" && windows.length > 1) { totals[metric] = null; notes.push("Copertura account disponibile solo per intervalli fino a 30 giorni."); continue; }
+    if (metric === "reach" && windows.length > 1) { totals[metric] = null; notes.push("Copertura account disponibile solo per intervalli fino a 30 giorni."); return; }
     totals[metric] = ok ? sum : null;
-  }
-  try {
-    const r = await graphGet<InsightResp>(`${igId}/insights`, { metric: "follows_and_unfollows", period: "day", metric_type: "total_value", breakdown: "follow_type", since: unix(since), until: unix(until, true) }, token);
-    const res = r.data?.[0]?.total_value?.breakdowns?.[0]?.results ?? [];
-    totals.follows = res.find((x) => x.dimension_values[0] === "FOLLOWER")?.value ?? null;
-    totals.unfollows = res.find((x) => x.dimension_values[0] === "NON_FOLLOWER")?.value ?? null; // nota: NON_FOLLOWER ≠ unfollow
-  } catch (e) {
-    if (e instanceof MetaError && (e.kind === "token" || e.kind === "rate_limit")) throw e;
-    totals.follows = null;
-  }
+  });
+  const follows = (async () => {
+    try {
+      const r = await graphGet<InsightResp>(`${igId}/insights`, { metric: "follows_and_unfollows", period: "day", metric_type: "total_value", breakdown: "follow_type", since: unix(since), until: unix(until, true) }, token);
+      const res = r.data?.[0]?.total_value?.breakdowns?.[0]?.results ?? [];
+      totals.follows = res.find((x) => x.dimension_values[0] === "FOLLOWER")?.value ?? null;
+      totals.unfollows = res.find((x) => x.dimension_values[0] === "NON_FOLLOWER")?.value ?? null; // nota: NON_FOLLOWER ≠ unfollow
+    } catch (e) {
+      if (e instanceof MetaError && (e.kind === "token" || e.kind === "rate_limit")) throw e;
+      totals.follows = null;
+    }
+  })();
+  await Promise.all([...perMetric, follows]);
   return { totals, notes };
 }
 
@@ -178,17 +189,23 @@ export async function fetchIgMedia(token: string, igId: string, since: string, u
     next = page.paging?.next;
     if (!next) break;
   }
-  for (const m of out) {
-    for (const metrics of ["reach,saved,total_interactions,views", "reach,saved,total_interactions"]) {
-      try {
-        const r = await graphGet<{ data?: { name: string; values?: { value: number }[] }[] }>(`${m.id}/insights`, { metric: metrics }, token);
-        const get = (n: string) => r.data?.find((d) => d.name === n)?.values?.[0]?.value ?? null;
-        m.reach = get("reach"); m.saved = get("saved"); m.interactions = get("total_interactions"); m.views = get("views");
-        break;
-      } catch (e) {
-        if (e instanceof MetaError && (e.kind === "token" || e.kind === "rate_limit")) throw e;
+  // Insight per singolo contenuto: 6 richieste alla volta invece di una dopo l'altra.
+  let idx = 0;
+  const worker = async () => {
+    while (idx < out.length) {
+      const m = out[idx++]!;
+      for (const metrics of ["reach,saved,total_interactions,views", "reach,saved,total_interactions"]) {
+        try {
+          const r = await graphGet<{ data?: { name: string; values?: { value: number }[] }[] }>(`${m.id}/insights`, { metric: metrics }, token);
+          const get = (n: string) => r.data?.find((d) => d.name === n)?.values?.[0]?.value ?? null;
+          m.reach = get("reach"); m.saved = get("saved"); m.interactions = get("total_interactions"); m.views = get("views");
+          break;
+        } catch (e) {
+          if (e instanceof MetaError && (e.kind === "token" || e.kind === "rate_limit")) throw e;
+        }
       }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(6, out.length) }, worker));
   return out;
 }

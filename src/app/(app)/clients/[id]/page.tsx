@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Pencil, CalendarClock } from "lucide-react";
 import { requireActor } from "@/lib/auth";
 import { getAnalysis, getClient, listClients } from "@/lib/dal";
+import { autoLinkInstagram } from "@/lib/services/client-sync";
 import { computePerformance, type PerformanceData } from "@/lib/performance";
 import { formatRange, parsePeriodParams, periodSubtitle, todayInRome, addDays } from "@/lib/dates";
 import { formatEuro, formatInt, formatNumber, formatPercent, formatRoas } from "@/lib/format";
@@ -14,10 +15,13 @@ import { SectionNav } from "@/components/section-nav";
 import { Reveal } from "@/components/motion/reveal";
 import { Sparkline } from "@/components/motion/sparkline";
 import { ClientAvatar } from "@/components/client-avatar";
+import { OrbLeave } from "@/components/orb-screen";
 import { PeriodSelector } from "@/components/period-selector";
 import { DailyBars, MiniBars, TrendArea } from "@/components/charts";
 import { AnalysisBox } from "@/components/analysis-box";
 import { ReportActions } from "@/components/send-now";
+import { CampaignAutopilot } from "@/components/campaign-autopilot";
+import { listConnections } from "@/lib/claude/oauth";
 import type { Delta } from "@/lib/kpi/types";
 /* eslint-disable @next/next/no-img-element */
 
@@ -31,11 +35,13 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const actor = await requireActor();
   const { id } = await params;
   const sp = await searchParams;
-  const client = await getClient(actor, id);
-  if (!client) notFound();
+  const found = await getClient(actor, id);
+  if (!found) notFound();
+  const client = found;
+  const igLinked = autoLinkInstagram(found); // collega da solo l'Instagram se è l'unico candidato, in parallelo ai dati Ads
   const today = todayInRome();
   const { preset, period } = parsePeriodParams(sp, today);
-  const [clients, data, analysis] = await Promise.all([listClients(actor), computePerformance(client, period), getAnalysis(actor, id, period.since, period.until)]);
+  const [clients, data, analysis, claudeConns] = await Promise.all([listClients(actor), computePerformance(client, period, { igClient: igLinked }), getAnalysis(actor, id, period.since, period.until), listConnections(actor.id).catch(() => [])]);
   const periodQuery = new URLSearchParams({ periodo: preset, ...(preset === "custom" ? { da: period.since, a: period.until } : {}) }).toString();
   const { ads, instagram: ig } = data;
   const t = ads.totals, d = ads.deltas;
@@ -43,10 +49,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
   return (
     <div className="space-y-2">
+      <OrbLeave />
       <header className="grain relative overflow-hidden rounded-3xl bg-gradient-to-br from-navy via-navy to-navy-deep p-5 text-white shadow-[0_30px_60px_-30px_rgba(1,53,112,.8)] sm:p-8">
         <span aria-hidden className="absolute -right-16 -top-20 size-72 rounded-full bg-royal/50 blur-2xl" style={{ animation: "floaty 14s ease-in-out infinite" }} />
         <span aria-hidden className="absolute -bottom-24 left-1/3 size-64 rounded-full bg-azure/20 blur-3xl" style={{ animation: "drift 18s ease-in-out infinite" }} />
-        <span aria-hidden className="absolute bottom-2 right-6 hidden font-display text-[7rem] leading-none text-white/[0.04] sm:block">AV</span>
+        
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
             <ClientAvatar name={client.name} logo={client.logoData} className="size-16 !rounded-2xl text-2xl ring-4 ring-white/10 sm:size-20" />
@@ -60,7 +67,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
               </div>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 lg:absolute lg:right-0 lg:top-0">
+          <div className="flex flex-wrap items-center gap-2">
             <Link href={`/clients/${id}/schedules`} className="shine inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"><CalendarClock className="size-4" />Invii automatici</Link>
             {actor.role === "admin" ? <Link href={`/clients/${id}/edit`} className="shine inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/10 px-4 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/20"><Pencil className="size-4" />Modifica</Link> : null}
           </div>
@@ -70,6 +77,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       <PeriodSelector clientId={id} clients={clients.map((c) => ({ id: c.id, name: c.name }))} preset={preset} since={period.since} until={period.until} maxDate={today} />
       <div className="pt-4"><ReportActions clientId={id} periodQuery={periodQuery} recipients={client.recipients} coachEmail={client.coach?.email} /></div>
+      <div className="pt-4"><CampaignAutopilot connected={claudeConns.length > 0} /></div>
 
       {ads.source === "demo" ? <div className="pt-2"><Notice tone="info" title="Dati demo">Questo cliente usa dati dimostrativi: collega un account pubblicitario reale dalla scheda cliente.</Notice></div> : null}
 

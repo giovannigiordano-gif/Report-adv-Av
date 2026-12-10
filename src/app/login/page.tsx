@@ -3,14 +3,16 @@ import { redirect } from "next/navigation";
 import { getActor } from "@/lib/auth";
 import { adminConfigured, ensureReady } from "@/lib/bootstrap";
 import { LoginForm } from "./login-form";
+import { safeNext } from "@/lib/claude/next-param";
 import { Notice } from "@/components/ui";
 
 export const metadata = { title: "Accedi" };
 export const dynamic = "force-dynamic";
 
-export default async function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   await ensureReady().catch(() => undefined);
-  if (await getActor().catch(() => null)) redirect("/");
+  const next = safeNext((await searchParams).next);
+  if (await getActor().catch(() => null)) redirect(next ?? "/");
   const hasAdmin = await adminConfigured().catch(() => false);
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.15fr_1fr]">
@@ -38,7 +40,7 @@ export default async function LoginPage() {
           {!hasAdmin ? (
             <div className="mb-5"><Notice tone="warn" title="Primo avvio">Nessun amministratore presente. Configura <code>ADMIN_EMAIL</code> e <code>ADMIN_PASSWORD</code> tra le variabili d&apos;ambiente e riavvia: il primo admin verrà creato automaticamente.</Notice></div>
           ) : null}
-          <LoginForm />
+          <LoginForm next={next} />
         </div>
       </section>
     </main>

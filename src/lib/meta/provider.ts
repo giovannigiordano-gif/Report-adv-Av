@@ -57,11 +57,22 @@ export async function loadAds(client: Client, since: string, until: string, toda
   const keyOf = (d: string) => `ads:${acct}:${d}`;
   const cached = await cacheGetMany<AdRow[]>(days.map(keyOf));
   const have = new Map([...cached].map(([k, v]) => [k.slice(-10), v.fetchedAt]));
-  for (const [from, to] of missingRanges(days, have, now, today, 30 * 60_000)) {
-    const fetched = await fetchDailyAdRows(token, acct, from, to);
-    const byDay = new Map<string, AdRow[]>(eachDay(from, to).map((d) => [d, []]));
-    for (const r of fetched) byDay.get(r.date)?.push(r);
-    for (const [d, list] of byDay) { await cacheSet(keyOf(d), list, now); cached.set(keyOf(d), { value: list, fetchedAt: now }); }
+  // Gli obiettivi degli adset non dipendono dal periodo: partono subito, in parallelo allo scarico delle righe.
+  const goalsP = cachedWithTtl<[string, string[]][]>(`goals:${acct}`, 12 * HOUR, async () => [...(await fetchAdsetGoals(token, acct))], now).then((x) => new Map(x));
+  goalsP.catch(() => undefined); // l'errore, se c'è, emerge quando goals() viene atteso
+  // Intervalli mancanti spezzati in blocchi da 14 giorni e scaricati in parallelo (max 4 richieste insieme).
+  const chunks = missingRanges(days, have, now, today, 30 * 60_000).flatMap(([from, to]) => {
+    const ds = eachDay(from, to); const out: [string, string][] = [];
+    for (let i = 0; i < ds.length; i += 14) out.push([ds[i]!, ds[Math.min(i + 13, ds.length - 1)]!]);
+    return out;
+  });
+  for (let i = 0; i < chunks.length; i += 4) {
+    await Promise.all(chunks.slice(i, i + 4).map(async ([from, to]) => {
+      const fetched = await fetchDailyAdRows(token, acct, from, to);
+      const byDay = new Map<string, AdRow[]>(eachDay(from, to).map((d) => [d, []]));
+      for (const r of fetched) byDay.get(r.date)?.push(r);
+      await Promise.all([...byDay].map(async ([d, list]) => { await cacheSet(keyOf(d), list, now); cached.set(keyOf(d), { value: list, fetchedAt: now }); }));
+    }));
   }
   const rows = days.flatMap((d) => cached.get(keyOf(d))?.value ?? []);
   const reachFor = async (level: "account" | "campaign" | "adset", s: string, u: string) => {
@@ -71,11 +82,11 @@ export async function loadAds(client: Client, since: string, until: string, toda
   };
   return {
     rows, source: "meta",
-    reach: async (s, u) => ({
-      account: (await reachFor("account", s, u)).get("account") ?? null,
-      campaign: await reachFor("campaign", s, u), adset: await reachFor("adset", s, u),
-    }),
-    goals: async () => new Map(await cachedWithTtl<[string, string[]][]>(`goals:${acct}`, 12 * HOUR, async () => [...(await fetchAdsetGoals(token, acct))], now)),
+    reach: async (s, u) => {
+      const [account, campaign, adset] = await Promise.all([reachFor("account", s, u), reachFor("campaign", s, u), reachFor("adset", s, u)]);
+      return { account: account.get("account") ?? null, campaign, adset };
+    },
+    goals: () => goalsP,
     thumbs: async (ids) => {
       const out = new Map<string, string>();
       const missing: string[] = [];

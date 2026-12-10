@@ -6,6 +6,7 @@ import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { createSession, destroySession, loginSucceeded, loginThrottled, verifyPassword } from "@/lib/auth";
 import { ensureReady } from "@/lib/bootstrap";
+import { safeNext } from "@/lib/claude/next-param";
 
 export type LoginState = { error?: string };
 
@@ -24,7 +25,7 @@ export async function loginAction(_: LoginState, form: FormData): Promise<LoginS
   if (!u || !ok || !u.active) return { error: "Credenziali non valide o utente disattivato." };
   loginSucceeded(key);
   await createSession(u.id);
-  redirect("/");
+  redirect(safeNext(form.get("next")) ?? "/");
 }
 
 export async function logoutAction() {

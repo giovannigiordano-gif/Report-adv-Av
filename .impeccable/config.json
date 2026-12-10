@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "helvetica",
+        "createdAt": "2026-12-10T07:26:45.437Z",
+        "reason": "agent: HTML email body must use a web-safe stack (Helvetica,Arial,sans-serif); email clients cannot load web fonts, so the rule does not apply. Not user confirmed."
+      }
+    ]
+  }
+}

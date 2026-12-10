@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { Plus, ChevronRight } from "lucide-react";
+import { ClientList, ExcludeForm } from "@/components/client-list";
+import { SyncClientsButton } from "@/components/sync-clients";
+import { autoSyncIfDue } from "@/lib/services/client-sync";
 import { requireActor } from "@/lib/auth";
 import { listClients } from "@/lib/dal";
 import { computePerformance } from "@/lib/performance";
@@ -10,28 +13,41 @@ import { KPI } from "@/lib/kpi/definitions";
 import { formatInt } from "@/lib/format";
 import { ClientAvatar } from "@/components/client-avatar";
 import { Reveal } from "@/components/motion/reveal";
+import { OrbLeave } from "@/components/orb-screen";
 import { Sparkline } from "@/components/motion/sparkline";
 import { AnimatedValue } from "@/components/motion/animated-value";
 
 export const metadata = { title: "Clienti" };
+export const maxDuration = 60;
+
+/** Oltre questa soglia la dashboard mostra un elenco compatto: i KPI di centinaia di clienti non si caricano in una sola pagina. */
+const KPI_CARDS_MAX = 12;
 
 export default async function Home() {
   const actor = await requireActor();
-  const clients = await listClients(actor);
+  const isAdmin = actor.role === "admin";
+  if (isAdmin) await autoSyncIfDue();
+  const all = await listClients(actor, { includeInactive: isAdmin });
+  const clients = all.filter((c) => c.active);
+  const excluded = all.filter((c) => !c.active);
   const period = resolvePreset("last_7", todayInRome());
-  const data = await Promise.all(clients.map((c) => computePerformance(c, period).catch(() => null)));
+  const compact = clients.length > KPI_CARDS_MAX;
+  const data = compact ? [] : await Promise.all(clients.map((c) => computePerformance(c, period).catch(() => null)));
   return (
     <>
+      <OrbLeave />
       <PageHeader
-        title={actor.role === "admin" ? "Tutti i clienti" : "I tuoi clienti"}
-        subtitle={<>Ultimi 7 giorni · {formatRange(period.since, period.until)}</>}
-        actions={actor.role === "admin" ? <Link href="/clients/new" className={buttonClass("gold")}><Plus className="size-4" />Nuovo cliente</Link> : null}
+        title={isAdmin ? "Tutti i clienti" : "I tuoi clienti"}
+        subtitle={<>{compact ? `${clients.length} clienti` : <>Ultimi 7 giorni · {formatRange(period.since, period.until)}</>}</>}
+        actions={isAdmin ? <div className="flex flex-wrap items-start gap-2"><SyncClientsButton /><Link href="/clients/new" className={buttonClass("gold")}><Plus className="size-4" />Nuovo cliente</Link></div> : null}
       />
       {clients.length === 0 ? (
-        <Card className="p-10 text-center">
+        <Card className="p-8 text-center sm:p-10">
           <p className="font-display text-2xl text-navy">Nessun cliente da mostrare</p>
-          <p className="mt-2 text-sm text-slate">{actor.role === "admin" ? "Crea il primo cliente collegando account pubblicitario e Instagram." : "Non hai ancora clienti assegnati. Contatta l'amministratore."}</p>
+          <p className="mt-2 text-sm text-slate">{isAdmin ? "I clienti vengono importati da Meta all'apertura della dashboard (serve il token in Impostazioni). Puoi anche premere «Sincronizza da Meta»." : "Non hai ancora clienti assegnati. Contatta l'amministratore."}</p>
         </Card>
+      ) : compact ? (
+        <ClientList isAdmin={isAdmin} rows={clients.map((c) => ({ id: c.id, name: c.name, logo: c.logoData, coach: c.coach?.name ?? null, ig: c.igUsername }))} />
       ) : (
         <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
           {clients.map((c, i) => {
@@ -39,7 +55,7 @@ export default async function Home() {
             const a = d?.ads;
             return (
               <Reveal key={c.id} delay={i * 80}><Link href={`/clients/${c.id}`} className="group block ring-focus rounded-2xl">
-                <Card className="lift relative h-full overflow-hidden p-5 group-hover:border-sky/60">
+                <Card data-fx data-tilt className="fx tilt lift relative h-full overflow-hidden p-5 group-hover:border-sky/60">
                   <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-royal via-azure to-gold opacity-0 transition-opacity duration-500 group-hover:opacity-100" />
                   <div className="flex items-start gap-3">
                     <ClientAvatar name={c.name} logo={c.logoData} />
@@ -72,11 +88,24 @@ export default async function Home() {
                     {!c.active ? <Badge tone="bad">Disattivato</Badge> : null}
                   </div>
                 </Card>
-              </Link></Reveal>
+              </Link>{isAdmin ? <div className="mt-1 flex justify-end"><ExcludeForm id={c.id} active label="Escludi" /></div> : null}</Reveal>
             );
           })}
         </div>
       )}
+      {isAdmin && excluded.length > 0 ? (
+        <details className="mt-8 rounded-2xl border border-line bg-white p-4">
+          <summary className="cursor-pointer select-none text-sm font-semibold text-slate">Clienti esclusi ({excluded.length}): non compaiono ai coach e non vengono reimportati</summary>
+          <ul className="mt-3 divide-y divide-line-soft">
+            {excluded.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-3 py-2">
+                <span className="min-w-0 truncate text-sm text-ink">{c.name}</span>
+                <ExcludeForm id={c.id} active={false} label="Ripristina" />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </>
   );
 }

@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const button = cva(
-  "shine ring-focus inline-flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all duration-300 ease-[var(--ease-out)] disabled:opacity-50 disabled:pointer-events-none active:scale-[0.97] whitespace-nowrap",
+  "shine ring-focus inline-flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-all duration-300 ease-[var(--ease-out)] disabled:opacity-50 aria-busy:disabled:opacity-100 aria-busy:cursor-progress disabled:pointer-events-none active:scale-[0.97] whitespace-nowrap",
   {
     variants: {
       variant: {
@@ -20,7 +20,7 @@ const button = cva(
 );
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof button>;
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, ...p }, ref) => (
-  <button ref={ref} className={cn(button({ variant, size }), className)} {...p} />
+  <button ref={ref} data-magnet className={cn(button({ variant, size }), className)} {...p} />
 ));
 Button.displayName = "Button";
 export const buttonClass = (v?: VariantProps<typeof button>["variant"], s?: VariantProps<typeof button>["size"], extra?: string) => cn(button({ variant: v, size: s }), extra);

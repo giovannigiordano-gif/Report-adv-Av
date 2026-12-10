@@ -8,6 +8,8 @@ import { getDb } from "@/db";
 import { clients, users } from "@/db/schema";
 import { hashPassword, requireAdmin, validatePasswordStrength } from "@/lib/auth";
 import { isEmail, parseEmails } from "@/lib/email";
+import { requireToken } from "@/lib/meta/provider";
+import { syncClientsFromMeta } from "@/lib/services/client-sync";
 import { deleteSetting, setSetting, SETTING_KEYS } from "@/lib/settings";
 
 export type FormState = { error?: string; ok?: string };
@@ -99,6 +101,28 @@ export async function saveClientAction(_: FormState, form: FormData): Promise<Fo
   }
   revalidatePath("/", "layout");
   redirect(`/clients/${target}`);
+}
+
+/** Importa/aggiorna i clienti da tutti gli account pubblicitari visibili al token Meta. */
+export async function syncClientsAction(): Promise<FormState> {
+  await requireAdmin();
+  try {
+    const r = await syncClientsFromMeta(await requireToken());
+    revalidatePath("/", "layout");
+    return { ok: r.created ? `Importati ${r.created} nuovi clienti (${r.total} account pubblicitari in totale).` : `Nessun nuovo account: i ${r.total} account sono già tutti importati.` };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Sincronizzazione non riuscita." };
+  }
+}
+
+/** Esclude (active=false) o ripristina (active=true) un cliente. L'escluso non compare ai coach e non viene reimportato. */
+export async function setClientActiveAction(form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = String(form.get("id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return;
+  const db = await getDb();
+  await db.update(clients).set({ active: form.get("active") === "true", updatedAt: new Date() }).where(eq(clients.id, id));
+  revalidatePath("/", "layout");
 }
 
 export async function saveSettingsAction(_: FormState, form: FormData): Promise<FormState> {

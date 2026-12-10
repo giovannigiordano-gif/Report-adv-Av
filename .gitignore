@@ -8,3 +8,6 @@ next-env.d.ts
 .data
 out
 tmp
+
+# credenziali generate (mai in git)
+credenziali-*.csv

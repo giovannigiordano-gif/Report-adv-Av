@@ -130,17 +130,21 @@ async function buildInstagram(client: Client, period: Period, previous: Period, 
       const closed = isClosedPeriod(period.until, today);
       const ttl = closed ? "forever" as const : 3600_000;
       const get = <T,>(k: string, f: () => Promise<T>) => cachedWithTtl<T>(`ig:${ig}:${k}:${period.since}:${period.until}`, ttl, f, now);
-      const profile = await fetchIgProfile(token, ig);
+      const prevTtl = isClosedPeriod(previous.until, today) ? "forever" as const : 3600_000;
+      const lookback = diffDays(today, period.since) <= 29 ? period.since : addDays(today, -29);
+      // Le sei richieste sono indipendenti: partono insieme invece di una dopo l'altra.
+      const [profile, t, prevT, mediaNow, mediaPrev, deltas] = await Promise.all([
+        fetchIgProfile(token, ig),
+        get("totals", () => fetchIgAccountTotals(token, ig, period.since, period.until)),
+        cachedWithTtl(`ig:${ig}:totals:${previous.since}:${previous.until}`, prevTtl, () => fetchIgAccountTotals(token, ig, previous.since, previous.until), now),
+        get("media", () => fetchIgMedia(token, ig, period.since, period.until)),
+        cachedWithTtl(`ig:${ig}:media:${previous.since}:${previous.until}`, prevTtl, () => fetchIgMedia(token, ig, previous.since, previous.until), now),
+        cachedWithTtl(`ig:${ig}:fdelta:${today}:${lookback}`, 3600_000, async () => { const m = await fetchIgFollowerDeltas(token, ig, lookback, today); return m ? [...m] : null; }, now),
+      ]);
       username = profile.username; pictureUrl = profile.pictureUrl ?? pictureUrl;
-      const t = await get("totals", () => fetchIgAccountTotals(token, ig, period.since, period.until));
-      totals = t.totals; notes = t.notes;
-      prevTotals = (await cachedWithTtl(`ig:${ig}:totals:${previous.since}:${previous.until}`, isClosedPeriod(previous.until, today) ? "forever" : 3600_000, () => fetchIgAccountTotals(token, ig, previous.since, previous.until), now)).totals;
-      media = await get("media", () => fetchIgMedia(token, ig, period.since, period.until));
-      prevMedia = await cachedWithTtl(`ig:${ig}:media:${previous.since}:${previous.until}`, isClosedPeriod(previous.until, today) ? "forever" : 3600_000, () => fetchIgMedia(token, ig, previous.since, previous.until), now);
+      totals = t.totals; notes = t.notes; prevTotals = prevT.totals; media = mediaNow; prevMedia = mediaPrev;
       // Follower: snapshot giornalieri in cache + variazioni giornaliere (solo ultimi 30 giorni)
       await cacheSet(`ig:${ig}:followers:${today}`, profile.followersCount, now);
-      const lookback = diffDays(today, period.since) <= 29 ? period.since : addDays(today, -29);
-      const deltas = await cachedWithTtl(`ig:${ig}:fdelta:${today}:${lookback}`, 3600_000, async () => { const m = await fetchIgFollowerDeltas(token, ig, lookback, today); return m ? [...m] : null; }, now);
       const dmap = deltas ? new Map(deltas as [string, number][]) : null;
       const snapEnd = (await cacheGet<number>(`ig:${ig}:followers:${period.until}`))?.value ?? null;
       const snapStart = (await cacheGet<number>(`ig:${ig}:followers:${addDays(period.since, -1)}`))?.value ?? null;
@@ -171,12 +175,16 @@ async function buildInstagram(client: Client, period: Period, previous: Period, 
 
 export async function computePerformance(
   client: Client & { coach: { name: string; email: string; phone: string | null } | null },
-  period: Period, opts: { today?: string; now?: Date } = {},
+  period: Period, opts: { today?: string; now?: Date; igClient?: Promise<Client> } = {},
 ): Promise<PerformanceData> {
   const now = opts.now ?? new Date();
   const today = opts.today ?? todayInRome(now);
   const previous = previousPeriod(period);
-  const [ads, instagram] = await Promise.all([buildAds(client, period, previous, today, now), buildInstagram(client, period, previous, today, now)]);
+  // igClient: il cliente dopo l'eventuale collegamento automatico di Instagram, che si risolve in parallelo ai dati Ads.
+  const [ads, instagram] = await Promise.all([
+    buildAds(client, period, previous, today, now),
+    (opts.igClient ?? Promise.resolve(client)).then((c) => buildInstagram(c, period, previous, today, now)),
+  ]);
   return {
     client: { id: client.id, name: client.name, logoData: client.logoData, igUsername: client.igUsername, coach: client.coach ? { name: client.coach.name, email: client.coach.email, phone: client.coach.phone } : null },
     period, previous, days: daysInRange(period.since, period.until), kind: reportKind(period), generatedAt: now.toISOString(), ads, instagram,

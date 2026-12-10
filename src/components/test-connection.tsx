@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Loader2, PlugZap } from "lucide-react";
+import { PlugZap } from "lucide-react";
 import { Button, Notice } from "@/components/ui";
+import { BusyIcon } from "@/components/orb";
 
-type Res = { ok: boolean; error?: string; kind?: string; graphVersion?: string; identity?: string; adAccounts?: number; instagramAccounts?: number; scopes?: string[] | null; expiresAt?: string | null; source?: string };
+type Res = { ok: boolean; error?: string; kind?: string; graphVersion?: string; identity?: string; adAccounts?: number; instagramAccounts?: number; instagramPartial?: boolean; scopes?: string[] | null; expiresAt?: string | null; source?: string };
 
 export function TestConnection({ tokenInputId }: { tokenInputId: string }) {
   const [busy, setBusy] = useState(false);
@@ -19,10 +20,11 @@ export function TestConnection({ tokenInputId }: { tokenInputId: string }) {
   }
   return (
     <div className="space-y-3">
-      <Button type="button" variant="outline" onClick={test} disabled={busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <PlugZap className="size-4" />}Test connessione</Button>
+      <Button type="button" variant="outline" className="min-w-[11.5rem]" onClick={test} disabled={busy} aria-busy={busy}><BusyIcon busy={busy} state="connecting" icon={<PlugZap className="size-4" />} />{busy ? "Contatto Meta…" : "Test connessione"}</Button>
+      
       {res?.ok ? (
         <Notice tone="good" title="Connessione riuscita">
-          Identità: <b>{res.identity}</b> · Graph API {res.graphVersion} · {res.adAccounts} account pubblicitari · {res.instagramAccounts} account Instagram · fonte: {res.source}.
+          Identità: <b>{res.identity}</b> · Graph API {res.graphVersion} · {res.adAccounts} account pubblicitari · {res.instagramPartial ? "elenco Instagram troppo lungo (non conteggiato)" : `${res.instagramAccounts} account Instagram`} · fonte: {res.source}.
           {res.expiresAt ? <> Scadenza token: {new Date(res.expiresAt).toLocaleDateString("it-IT")}.</> : res.scopes ? <> Token senza scadenza.</> : null}
           {res.scopes ? <div className="mt-1 text-[11px]">Permessi: {res.scopes.join(", ")}</div> : null}
         </Notice>

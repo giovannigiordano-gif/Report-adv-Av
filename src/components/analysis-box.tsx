@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Sparkles, Save, Pencil } from "lucide-react";
 import { Badge, Button, Card, Notice, Textarea } from "@/components/ui";
+import { BusyIcon } from "@/components/orb";
 
 type Props = { clientId: string; periodQuery: string; initialText: string | null; initialSource: string | null };
 
@@ -33,8 +34,8 @@ export function AnalysisBox({ clientId, periodQuery, initialText, initialSource 
           {source ? <Badge tone={source === "ai" ? "navy" : source === "manual" ? "gold" : "neutral"}>{source === "ai" ? "Generata con AI" : source === "manual" ? "Modificata a mano" : "Automatica"}</Badge> : null}
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => call("generate")} disabled={busy !== null}><Sparkles className="size-3.5" />{busy === "gen" ? "Genero…" : text ? "Rigenera con AI" : "Genera con AI"}</Button>
-          <Button size="sm" onClick={() => call("save")} disabled={busy !== null || !dirty || !text.trim()}><Save className="size-3.5" />{busy === "save" ? "Salvo…" : "Salva"}</Button>
+          <Button variant="outline" size="sm" onClick={() => call("generate")} disabled={busy !== null} aria-busy={busy === "gen"}><BusyIcon busy={busy === "gen"} state="composing" icon={<Sparkles className="size-3.5" />} />{busy === "gen" ? "Genero…" : text ? "Rigenera con AI" : "Genera con AI"}</Button>
+          <Button size="sm" onClick={() => call("save")} disabled={busy !== null || !dirty || !text.trim()} aria-busy={busy === "save"}><BusyIcon busy={busy === "save"} state="weaving" tone="white" icon={<Save className="size-3.5" />} />{busy === "save" ? "Salvo…" : "Salva"}</Button>
         </div>
       </div>
       <p className="mt-1 mb-3 text-xs text-mist flex items-center gap-1"><Pencil className="size-3" />Puoi modificare il testo prima di scaricare il PDF o inviare il report al cliente.</p>

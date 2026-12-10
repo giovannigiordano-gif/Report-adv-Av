@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Download, Send, X } from "lucide-react";
 import { Button, Card, Notice, Textarea, buttonClass } from "@/components/ui";
+import { BusyIcon } from "@/components/orb";
 
 export function ReportActions({ clientId, periodQuery, recipients, coachEmail }: { clientId: string; periodQuery: string; recipients: string[]; coachEmail?: string | null }) {
   const [open, setOpen] = useState(false);
@@ -37,7 +38,7 @@ export function ReportActions({ clientId, periodQuery, recipients, coachEmail }:
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" onClick={download} disabled={dl}><Download className="size-4" />{dl ? "Genero il PDF…" : "Scarica PDF"}</Button>
+        <Button variant="outline" onClick={download} disabled={dl} aria-busy={dl}><BusyIcon busy={dl} state="composing" icon={<Download className="size-4" />} />{dl ? "Genero il PDF…" : "Scarica PDF"}</Button>
         <Button variant="gold" onClick={() => setOpen(true)}><Send className="size-4" />Invia ora</Button>
       </div>
       {msg && !open ? <div className="mt-3 w-full"><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
@@ -50,7 +51,7 @@ export function ReportActions({ clientId, periodQuery, recipients, coachEmail }:
               <Textarea value={to} onChange={(e) => setTo(e.target.value)} rows={2} placeholder="cliente@esempio.it" /></label>
             {coachEmail ? <label className="mt-3 flex items-center gap-2 text-sm text-slate"><input type="checkbox" checked={cc} onChange={(e) => setCc(e.target.checked)} className="size-4 accent-[#013570]" />Metti in copia il coach ({coachEmail})</label> : null}
             {msg ? <div className="mt-3"><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
-            <div className="mt-5 flex justify-end gap-2"><Button variant="ghost" onClick={() => setOpen(false)}>Annulla</Button><Button onClick={send} disabled={busy || !to.trim()}><Send className="size-4" />{busy ? "Invio in corso…" : "Invia report"}</Button></div>
+            <div className="mt-5 flex justify-end gap-2"><Button variant="ghost" onClick={() => setOpen(false)}>Annulla</Button><Button onClick={send} disabled={busy || !to.trim()} aria-busy={busy}><BusyIcon busy={busy} state="weaving" tone="white" icon={<Send className="size-4" />} />{busy ? "Invio in corso…" : "Invia report"}</Button></div>
           </Card>
         </div>
       ) : null}
